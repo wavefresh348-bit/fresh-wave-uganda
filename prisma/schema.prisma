@@ -1,0 +1,191 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  
+}
+
+enum Role {
+  CUSTOMER
+  FARMER
+  TRADER
+  AGENT
+  ADMIN
+  SUPPORT
+  SUPERVISOR
+}
+
+enum SubscriptionPlan {
+  MONTHLY
+  ANNUAL
+}
+
+enum SubscriptionStatus {
+  PENDING
+  ACTIVE
+  EXPIRED
+}
+
+enum OrderType {
+  RETAIL
+  WHOLESALE
+}
+
+enum OrderStatus {
+  PENDING
+  CONFIRMED
+  ASSIGNED
+  PICKED_UP
+  DELIVERED
+  CANCELLED
+  DISPUTED
+}
+
+enum PaymentMethod {
+  MOMO
+  CASH_ON_DELIVERY
+}
+
+enum PaymentStatus {
+  UNPAID
+  PAID
+  REFUNDED
+}
+
+model User {
+  id            String    @id @default(cuid())
+  name          String
+  email         String?   @unique
+  phone         String?   @unique
+  passwordHash  String?
+  role          Role      @default(CUSTOMER)
+  isSuspended   Boolean   @default(false)
+  // NEW STAFF FIELDS:
+  location      String?   // e.g. "Nakawa Market"
+  photoUrl      String?   // Worker photo
+  staffId       String?   // e.g. "FW-RIDER-001"
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  farmerProfile FarmerProfile?
+  traderProfile TraderProfile?
+  agentProfile  AgentProfile?
+  customerOrders Order[] @relation("CustomerOrders")
+  agentOrders    Order[] @relation("AgentOrders")
+  // ... existing relations
+    latitude      Float?
+  longitude     Float?
+  lastLocationAt DateTime?
+}
+
+model FarmerProfile {
+  id              String              @id @default(cuid())
+  userId          String              @unique
+  user            User                @relation(fields: [userId], references: [id])
+  farmName        String
+  district        String
+  village         String?
+  verified        Boolean             @default(false)
+  subscriptionPlan SubscriptionPlan?
+  subscriptionStatus SubscriptionStatus @default(PENDING)
+  subscriptionExpiresAt DateTime?
+  listings        ProduceListing[]
+  createdAt       DateTime            @default(now())
+}
+
+model TraderProfile {
+  id              String      @id @default(cuid())
+  userId          String      @unique
+  user            User        @relation(fields: [userId], references: [id])
+  businessName    String
+  market          String
+  stallNumber     String?
+  verified        Boolean     @default(false)
+  commissionRate  Float       @default(0.10)
+  listings        ProduceListing[]
+  createdAt       DateTime    @default(now())
+}
+
+model AgentProfile {
+  id              String   @id @default(cuid())
+  userId          String   @unique
+  user            User     @relation(fields: [userId], references: [id])
+  vehicle         String
+  plateNumber     String?
+  available       Boolean  @default(true)
+  createdAt       DateTime @default(now())
+}
+
+model ProduceListing {
+  id            String   @id @default(cuid())
+  name          String
+  category      String
+  unit          String
+  price         Decimal  @db.Decimal(10, 2)
+  quantity      Int
+  imageUrl      String?
+  description   String?
+  isWholesale   Boolean  @default(false)
+  isActive      Boolean  @default(true)
+  stockStatus   String   @default("IN_STOCK")
+
+  farmerId      String?
+  farmer        FarmerProfile? @relation(fields: [farmerId], references: [id])
+  traderId      String?
+  trader        TraderProfile? @relation(fields: [traderId], references: [id])
+
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+}
+
+model Order {
+  id            String        @id @default(cuid())
+  orderNumber   String        @unique
+  type          OrderType
+  status        OrderStatus   @default(PENDING)
+  paymentMethod PaymentMethod
+  paymentStatus PaymentStatus @default(UNPAID)
+
+  subtotal      Decimal       @db.Decimal(10, 2)
+  deliveryFee   Decimal       @db.Decimal(10, 2)
+  commission    Decimal       @db.Decimal(10, 2) @default(0)
+  total         Decimal       @db.Decimal(10, 2)
+
+  deliveryZone  String
+  deliveryAddress String
+  deliverySlot  String?
+  proofPhotoUrl String?
+  notes         String?
+
+  customerId    String
+  customer      User          @relation("CustomerOrders", fields: [customerId], references: [id])
+  agentId       String?
+  agent         User?         @relation("AgentOrders", fields: [agentId], references: [id])
+
+  items         OrderItem[]
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+}
+
+model OrderItem {
+  id            String        @id @default(cuid())
+  orderId       String
+  order         Order         @relation(fields: [orderId], references: [id])
+  listingId     String
+  listingName   String
+  unitPrice     Decimal       @db.Decimal(10, 2)
+  quantity      Int
+  lineTotal     Decimal       @db.Decimal(10, 2)
+}
+
+model Subscription {
+  id            String             @id @default(cuid())
+  farmerId      String
+  plan          SubscriptionPlan
+  amount        Decimal            @db.Decimal(10, 2)
+  status        SubscriptionStatus @default(PENDING)
+  startedAt     DateTime?
+  expiresAt     DateTime?
+  createdAt     DateTime           @default(now())
+}
